@@ -28,6 +28,19 @@ function addProtocol(url) {
   return url
 }
 
+/**
+ * @param {string} url
+ */
+function extractExt(url) {
+  try {
+    const pathname = new URL(addProtocol(url)).pathname
+    return path.extname(pathname)
+  } catch {
+    const cleanUrl = url.split(/[?#]/)[0]
+    return path.extname(cleanUrl)
+  }
+}
+
 async function findDownloadList() {
   const globbyOptions = {
     cwd: PATH_REPO_DOC_PUBLIC,
@@ -43,12 +56,11 @@ async function findDownloadList() {
     URL_ECHARTS_LOGO,
     URL_ECHARTS_FAVICON,
   ])
-  const reg = /['"]{1}((?:https?:)?\/\/.*\.(?:css|js))['"]{1}/g
+  const reg = /['"]((?:https?:)?\/\/[^'"]+\.(?:css|js)(?:\?[^'"]*)?)['"]/g
 
   for (const html of htmlPages) {
     const content = await fsp.readFile(html, 'utf-8')
-    const matches = content.matchAll(reg)
-    for (const match of matches) {
+    for (const match of content.matchAll(reg)) {
       downloadSet.add(match[1])
     }
   }
@@ -59,8 +71,7 @@ async function findDownloadList() {
   })
   for (const file of files) {
     const content = await fsp.readFile(file, 'utf-8')
-    const matches = content.matchAll(reg)
-    for (const match of matches) {
+    for (const match of content.matchAll(reg)) {
       downloadSet.add(match[1])
     }
     // TODO url in local CSS files
@@ -75,50 +86,62 @@ async function downloadAll() {
   const downloadList = await findDownloadList()
 
   /**
-   * @type {{[key: string]: {
+   * @type {Record<string, {
    *   localPath: string,
    *   downloadUrl: string,
    *   filename: string
-   * }}}
+   * }>}
    */
   const fileMappings = {}
 
-  const REG_URL_CSS = /url\s*\(['"]?((?:https?:\/\/)?[^'"]+)['"]?\)/g
+  /**
+   * Set of already downloaded asset filenames to avoid duplicate downloads.
+   * For example, if a CSS file references the same font or image multiple times,
+   * it will only be downloaded once.
+   * @type {Set<string>}
+   */
+  const downloadedAssets = new Set()
+
+  const REG_URL_CSS = /url\s*\(\s*['"]?([^'")]+)['"]?\s*\)/g
 
   /**
    * @param {string} resourceUrl
    */
-  async function makeDownloadPromise(resourceUrl) {
-    const idx = resourceUrl.lastIndexOf('.')
-    const queryMarkIdx = resourceUrl.lastIndexOf('?')
-    const ext = resourceUrl.slice(idx, queryMarkIdx === -1 ? void 0 : queryMarkIdx)
+  async function downloadResource(resourceUrl) {
+    const ext = extractExt(resourceUrl)
     const filename = sha256(resourceUrl) + ext
     const downloadUrl = addProtocol(resourceUrl)
 
-    await download(downloadUrl, PATH_REPO_DOC_ASSETS, { filename })
-
-    const localPath = path.resolve(PATH_REPO_DOC_ASSETS, filename)
+    const localPath =  await download(downloadUrl, PATH_REPO_DOC_ASSETS, { filename })
+    downloadedAssets.add(filename)
 
     // PENDING
-    if (ext.endsWith('css')) {
+    if (ext.toLowerCase().endsWith('css')) {
       let cssContent = await fsp.readFile(localPath, 'utf8')
-      const root = downloadUrl.slice(0, downloadUrl.lastIndexOf('/') + 1)
-      const matches = cssContent.matchAll(REG_URL_CSS)
+      const matches = Array.from(cssContent.matchAll(REG_URL_CSS))
+      const replacedTokens = new Set()
       for (const match of matches) {
-        let t = match[1]
-        if (t.startsWith('data:')) {
+        const rawRef = match[1].trim()
+        if (!rawRef || rawRef.startsWith('data:') || rawRef.startsWith('#')) {
           continue
         }
 
-        const idx = t.lastIndexOf('.')
-        const queryMarkIdx = t.lastIndexOf('?')
-        const ext = t.slice(idx, queryMarkIdx === -1 ? void 0 : queryMarkIdx)
-        const filename = sha256(t) + ext
-        if (!t.startsWith('http')) {
-          t = root + t
+        const resolvedAssetUrl = new URL(rawRef, downloadUrl).href
+        const assetExt = extractExt(resolvedAssetUrl)
+        const assetFilename = sha256(resolvedAssetUrl) + assetExt
+
+        if (!downloadedAssets.has(assetFilename)) {
+          await download(resolvedAssetUrl, PATH_REPO_DOC_ASSETS, { filename: assetFilename })
+          downloadedAssets.add(assetFilename)
         }
-        await download(t, PATH_REPO_DOC_ASSETS, { filename })
-        cssContent = cssContent.replace(match[1], filename)
+
+        if (!replacedTokens.has(rawRef)) {
+          cssContent = cssContent.replaceAll(rawRef, assetFilename)
+          replacedTokens.add(rawRef)
+        }
+      }
+
+      if (replacedTokens.size > 0) {
         await fsp.writeFile(localPath, cssContent, 'utf8')
       }
     }
@@ -130,7 +153,9 @@ async function downloadAll() {
     }
   }
 
-  await Promise.all(downloadList.map(makeDownloadPromise))
+  for (const resourceUrl of downloadList) {
+    await downloadResource(resourceUrl)
+  }
 
   return fileMappings
 }
@@ -150,7 +175,7 @@ async function download(resourceUrl, dest, options = {}) {
   const parsedUrl = new URL(resourceUrl)
   const defaultName = path.basename(parsedUrl.pathname) || 'download'
   const localPath = path.resolve(dest, filename || defaultName)
-  const tempPath = `${localPath}.tmp`
+  const tempPath = `${localPath}.${process.pid}.${Date.now()}.tmp`
 
   await fsp.mkdir(path.dirname(localPath), { recursive: true })
 
