@@ -82,3 +82,6 @@ tmp/
 
 # dist
 dist/
+
+# vscode
+.vscode

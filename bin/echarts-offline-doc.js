@@ -2,7 +2,7 @@
 
 'use strict'
 
-const program = require('commander')
+const { program } = require('commander')
 const { version, scripts } = require('../package.json')
 
 const config = require('../config')

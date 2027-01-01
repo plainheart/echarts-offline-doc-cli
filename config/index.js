@@ -16,6 +16,7 @@ const PATH_REPO_DOC_BUILD_ENTRY = path.resolve(PATH_REPO_DOC_BUILD, './webpack.c
 
 const URL_ECHARTS_LOGO = 'https://echarts.apache.org/zh/images/logo.png'
 const URL_ECHARTS_FAVICON = 'https://echarts.apache.org/zh/images/favicon.png'
+const URL_ECHARTS_JS = 'https://echarts.apache.org/zh/js/vendors/echarts/dist/echarts.min.js'
 
 module.exports = {
   DOC_REPO,
@@ -33,5 +34,6 @@ module.exports = {
   PATH_REPO_DOC_BUILD_ENTRY,
 
   URL_ECHARTS_LOGO,
-  URL_ECHARTS_FAVICON
+  URL_ECHARTS_FAVICON,
+  URL_ECHARTS_JS
 }

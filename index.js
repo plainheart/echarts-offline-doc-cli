@@ -1,9 +1,9 @@
 const path = require('node:path')
-const spawn = require('cross-spawn')
-const fs = require('fs-extra')
-const chalk = require('chalk')
-const globby = require('globby')
+const fse = require('fs-extra')
+const { default: chalk } = require('chalk')
 const Spinnies = require('spinnies')
+const { spawn } = require('cross-spawn')
+const { globby } = require('globby')
 
 const isVerbose = process.argv.includes('--verbose')
 
@@ -11,7 +11,6 @@ const {
   PATH_DIST,
   PATH_TMP,
   PATH_REPO_DOC,
-  PATH_REPO_DOC_CONFIG,
   PATH_REPO_DOC_PUBLIC,
   DOC_REPO, USE_CNPM
 } = require('./config')
@@ -53,14 +52,14 @@ function createSpawn(command, args, cwd, processName) {
 async function checkoutDocRepo() {
   spinners.add(SPINNER_MAIN, {
     color: 'yellow',
-    text: 'Checking out doc repo from ' + DOC_REPO + '...'
+    text: `Checking out doc repo from ${DOC_REPO}...`
   })
 
   const cwd = PATH_REPO_DOC
   const processName = 'check out doc repo'
 
   try {
-    await fs.ensureDir(cwd)
+    await fse.ensureDir(cwd)
 
     await createSpawn('git', ['init'], cwd, processName)
 
@@ -92,20 +91,20 @@ async function checkoutDocRepo() {
       '/build.js'
     ]
 
-    await fs.writeFile(
+    await fse.writeFile(
       path.resolve(cwd, '.git/info/sparse-checkout'),
       checkoutList.join('\n'),
       'utf-8'
     )
 
     await createSpawn(
-      'git', ['fetch', '--depth=1', '--filter', 'blob:none'],
+      'git', ['fetch', 'origin', 'master', '--no-tags', '--depth', '1', '--filter', 'blob:none'],
       cwd,
       processName
     )
 
     await createSpawn(
-      'git', ['pull', '--depth=1', 'origin', 'master'],
+      'git', ['pull', '--depth', '1', 'origin', 'master'],
       cwd,
       processName
     )
@@ -161,21 +160,7 @@ async function build() {
     text: 'Building...'
   })
 
-  await fs.remove(PATH_DIST)
-
-  const configFileName = 'env.asf-override.js'
-  // copy config
-  await fs.copy(
-    path.resolve(__dirname, `./config/${configFileName}`),
-    path.resolve(PATH_REPO_DOC_CONFIG, configFileName)
-  )
-
-  if (!process.env.GITHUB_ACTIONS) {
-    // FIXME echarts-doc has compatibility issues with node >= 16
-    if (+process.version.slice(1).split('.')[0] > 16) {
-      process.env.NODE_OPTIONS = '--openssl-legacy-provider'
-    }
-  }
+  await fse.remove(PATH_DIST)
 
   const processName = 'build'
 
@@ -195,34 +180,39 @@ async function build() {
     const publicDist = path.resolve(PATH_DIST, './public')
     await Promise.all([
       // copy to dist
-      fs.copy(PATH_REPO_DOC_PUBLIC, publicDist),
+      fse.copy(PATH_REPO_DOC_PUBLIC, publicDist),
       // copy index redirect
-      fs.copy(
+      fse.copy(
         path.resolve(__dirname, 'config/index-redirect.html'),
         path.resolve(PATH_DIST, 'index.html')
       )
     ])
 
-    const options = {
+    /** @type {import('globby').GlobbyOptions} */
+    const globbyOptions = {
       cwd: publicDist,
       absolute: true,
       onlyFiles: true
     }
 
-    const deleteFiles = await globby(['**/*-content.html'], options)
-    deleteFiles.forEach(file => fs.removeSync(file))
+    // delete all '-content.html' files
+    const deleteFiles = await globby(['**/*-content.html'], globbyOptions)
+    for (const file of deleteFiles) {
+      await fse.remove(file)
+    }
 
+    // inject view online button into all html files
     const viewOnlineJS = require('./config/view-online')
-    const htmls = await globby(['**/*.html'], options)
-    htmls.forEach(html => {
-      let content = fs.readFileSync(html, 'utf8')
+    const htmls = await globby(['**/*.html'], globbyOptions)
+    for (const html of htmls) {
+      let content = await fse.readFile(html, 'utf8')
       content = content
         // hide lang switcher
         .replace('<head>', `<head><style>#header .lang{display:none!important}</style>`)
         // inject view online button
         .replace('<\/body>', viewOnlineJS() + '</body>')
-      fs.writeFileSync(html, content, 'utf8')
-    })
+      await fse.writeFile(html, content, 'utf8')
+    }
 
     spinners.succeed(SPINNER_MAIN, {
       text: 'Build, done.'
@@ -248,7 +238,7 @@ async function cleanup(suppressError) {
 
   try {
     // remove tmp files
-    await fs.remove(PATH_TMP)
+    await fse.remove(PATH_TMP)
 
     spinners.succeed(SPINNER_MAIN, {
       text: 'Clean up temp files, done.'
@@ -266,7 +256,7 @@ async function cleanup(suppressError) {
 }
 
 process.on('uncaughtException', e => {
-  console.error(chalk.red('An uncaught error occurred:\n' + e.stack))
+  console.error(chalk.red('An uncaught error occurred:\n' + (e.stack || e)))
   process.exit(-2)
 })
 
@@ -294,10 +284,10 @@ module.exports = async function run() {
     const modify = require('./build/modify')
     await modify(fileMappings)
 
-    // build
+    // build the documentation
     await build()
   } catch (e) {
-    console.error(chalk.red(e.stack))
+    console.error(chalk.red(e.stack || e))
   } finally {
     await cleanup(!isVerbose)
   }

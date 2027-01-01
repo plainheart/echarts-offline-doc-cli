@@ -1,6 +1,6 @@
 {
   "name": "echarts-offline-doc-cli",
-  "version": "3.0.0",
+  "version": "3.1.0",
   "description": "Apache ECharts 中文离线文档生成工具。",
   "main": "index.js",
   "scripts": {
@@ -21,12 +21,11 @@
   "author": "plainheart <yhen@all-my-life.cn>",
   "license": "MIT",
   "dependencies": {
-    "chalk": "^4.1.2",
-    "commander": "^10.0.1",
-    "cross-spawn": "^7.0.6",
-    "download": "^8.0.0",
-    "fs-extra": "^11.2.0",
-    "globby": "^11.1.0",
+    "chalk": "^6.0.1",
+    "commander": "^15.1.0",
+    "cross-spawn": "^8.0.0",
+    "fs-extra": "^11.4.1",
+    "globby": "^17.0.0",
     "spinnies": "^0.5.1"
   },
   "files": [
