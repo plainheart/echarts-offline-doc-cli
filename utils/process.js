@@ -1,3 +1,4 @@
+const readline = require('node:readline')
 const { spawn } = require('cross-spawn')
 
 /**
@@ -40,6 +41,54 @@ function killChildProcessTree(child, signal = 'SIGTERM') {
   }
 }
 
+
+
+let isCtrlCHandlerSetup = false
+/** @type {((signal: 'SIGINT') => void) | null} */
+let activeCtrlCHandler = null
+/**
+ * Sets up a fallback listener for Ctrl+C in Windows PowerShell or CMD.
+ * It captures the keypress event and triggers the interrupt handler.
+ * @param {(signal: 'SIGINT') => void} onInterrupt
+ */
+function setupWindowsCtrlCHandler(onInterrupt) {
+  if (process.platform !== 'win32' || !process.stdin.isTTY) {
+    return
+  }
+
+  activeCtrlCHandler = onInterrupt
+
+  if (!isCtrlCHandlerSetup) {
+    isCtrlCHandlerSetup = true
+    // listen for keypress events on the standard input to detect Ctrl+C
+    readline.emitKeypressEvents(process.stdin)
+    process.stdin.on('keypress', (_str, key) => {
+      if (key && key.ctrl && key.name === 'c' && activeCtrlCHandler) {
+        activeCtrlCHandler('SIGINT')
+      }
+    })
+  }
+
+  process.stdin.setRawMode(true)
+  process.stdin.resume()
+}
+
+/**
+ * Restores the Windows terminal to its normal input mode if it was previously set to raw mode.
+ * This helps prevent issues with the terminal cursor and input behavior after the program exits.
+ */
+function restoreWindowsTerminal() {
+  activeCtrlCHandler = null
+  if (process.platform === 'win32' && process.stdin.isTTY) {
+    try {
+      process.stdin.setRawMode(false)
+      process.stdin.pause()
+    } catch {}
+  }
+}
+
 module.exports = {
-  killChildProcessTree
+  killChildProcessTree,
+  setupWindowsCtrlCHandler,
+  restoreWindowsTerminal
 }

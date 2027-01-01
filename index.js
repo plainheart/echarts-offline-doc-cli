@@ -1,11 +1,14 @@
 const path = require('node:path')
-const readline = require('node:readline')
 const fse = require('fs-extra')
 const { default: chalk } = require('chalk')
 const Spinnies = require('spinnies')
 const { spawn } = require('cross-spawn')
 const { globby } = require('globby')
-const { killChildProcessTree } = require('./utils/process')
+const {
+  killChildProcessTree,
+  setupWindowsCtrlCHandler,
+  restoreWindowsTerminal
+} = require('./utils/process')
 
 const config = require('./config')
 const {
@@ -332,44 +335,6 @@ async function cleanup(suppressError) {
   }
 }
 
-let isCtrlCHandlerSetup = false
-/**
- * Sets up a fallback listener for Ctrl+C in Windows PowerShell or CMD.
- * It captures the keypress event and triggers the interrupt handler.
- */
-function setupWindowsCtrlCHandler() {
-  if (process.platform !== 'win32' || !process.stdin.isTTY) {
-    return
-  }
-
-  if (!isCtrlCHandlerSetup) {
-    isCtrlCHandlerSetup = true
-    // listen for keypress events on the standard input to detect Ctrl+C
-    readline.emitKeypressEvents(process.stdin)
-    process.stdin.on('keypress', (_str, key) => {
-      if (key && key.ctrl && key.name === 'c') {
-        handleInterrupt('SIGINT')
-      }
-    })
-  }
-
-  process.stdin.setRawMode(true)
-  process.stdin.resume()
-}
-
-/**
- * Restores the Windows terminal to its normal input mode if it was previously set to raw mode.
- * This helps prevent issues with the terminal cursor and input behavior after the program exits.
- */
-function restoreWindowsTerminal() {
-  if (process.platform === 'win32' && process.stdin.isTTY) {
-    try {
-      process.stdin.setRawMode(false)
-      process.stdin.pause()
-    } catch {}
-  }
-}
-
 /**
  * Handle interrupt signals (SIGINT/Ctrl+C, SIGTERM),
  * clean up temporary files and child processes before exit
@@ -413,7 +378,7 @@ module.exports = async function run() {
     console.log('Platform:', process.platform)
   }
 
-  setupWindowsCtrlCHandler()
+  setupWindowsCtrlCHandler(handleInterrupt)
   process.once('SIGINT', handleInterrupt)
   process.once('SIGTERM', handleInterrupt)
 
