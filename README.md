@@ -72,14 +72,14 @@ npm i
 npm run build
 
 # 如果拉取代码速度较慢，可以指定一个快速的代理镜像地址
-npm run build -- -- --proxy https://ghproxy.io/https://github.com/apache/echarts-doc
+npm run build -- --proxy https://ghproxy.io/https://github.com/apache/echarts-doc
 # 等价于：
-npm run build -- -- -p https://ghproxy.io/https://github.com/apache/echarts-doc
+npm run build -- -p https://ghproxy.io/https://github.com/apache/echarts-doc
 
 # 如果依赖安装速度较慢，可以考虑使用 cnpm
-npm run build -- -- --cnpm
+npm run build -- --cnpm
 # 等价于：
-npm run build -- -- -c
+npm run build -- -c
 
 # 开启一个 HTTP Server 查看离线文档
 npm start
@@ -89,6 +89,13 @@ npm run serve
 # 也可以不用开启 HTTP Server，直接打开来查看离线文档
 npm run local
 ```
+
+> **PowerShell 用户注意**：由于 PowerShell 默认会吞掉独立的 `--` 参数分隔符，在 PowerShell 中传递参数时请使用单引号包裹 `'--'`，或直接通过 `node` 运行脚本：
+> ```powershell
+> npm run build '--' --verbose
+> # 或直接运行：
+> node ./bin/echarts-offline-doc.js -b --verbose
+> ```
 
 ## 从 GitHub Pages 下载离线文档
 
