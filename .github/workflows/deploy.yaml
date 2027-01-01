@@ -36,7 +36,7 @@ jobs:
         run: npm ci
 
       - name: Build Offline Documentation
-        run:  npm run build
+        run:  npm run build -- -- --verbose
 
       - name: Deploy 🚀
         uses: JamesIves/github-pages-deploy-action@v4
