@@ -233,7 +233,7 @@ async function build() {
 async function cleanup(suppressError) {
   spinners.add(SPINNER_MAIN, {
     color: 'yellow',
-    text: 'Cleaning up temp files...'
+    text: `Cleaning up temp files: ${PATH_TMP}`
   })
 
   try {
